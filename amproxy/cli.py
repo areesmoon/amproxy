@@ -833,6 +833,22 @@ def docker_check_image_new(repo):
                     return True
     return False
     
+def get_outdated_containers(app_id, app, image):
+    # containers whose running image differs from the current local image, e.g. when
+    # the new image was already pulled by another app, or a previous update was interrupted
+    resp = run_docker_command("image inspect --format {{.Id}} " + image)
+    if len(resp)==0 or resp[0]=="": return []
+    image_id = resp[0]
+    
+    outdated = []
+    rows = db_execute("SELECT no from tb_ctn where app_id = '" + str(app_id) + "' ORDER by no")
+    for row in rows:
+        container = app + "-" + str(row[0])
+        resp = run_docker_command("container inspect --format {{.Image}} " + container)
+        if len(resp)>0 and resp[0]!="" and resp[0]!=image_id:
+            outdated.append(container)
+    return outdated
+
 def app_update():
     row_app = db_execute("select * from tb_app limit 0,1")
     if len(row_app)==1:
@@ -856,7 +872,12 @@ def app_update():
             docker_pull(image)
             new_digest = docker_get_digest(image)
             
-            if new_digest != old_digest or args.force:
+            # the pull may bring nothing new while the containers still run an older image
+            outdated = get_outdated_containers(app_id, app, image)
+            if len(outdated)>0:
+                print(str(len(outdated)) + " container(s) not running the newest image: " + ", ".join(outdated))
+            
+            if new_digest != old_digest or len(outdated)>0 or args.force:
                 print("Updating application " + app)
                 if(args.strategy=='1b1'):
                     print("Update strategy will be done one by one: new 1 up, old 1 down, etc until all container updated")
@@ -928,7 +949,7 @@ def app_update():
                 print("Updating app " + app + " completed!")
                 
             else:
-                print("Image is already up to date. Skipped")
+                print("Image is already up to date and used by all containers. Skipped")
         else:
             print("Image not found in the YAML template file, cannot update")
         
@@ -1169,7 +1190,7 @@ example:
   amproxy update -fo -st 1b1""",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    update_parser.add_argument("-fo", "--force", action="store_true", help="Force update even if image not new")
+    update_parser.add_argument("-fo", "--force", action="store_true", help="Force update even if all containers already run the newest image")
     update_parser.add_argument("-st", "--strategy", choices=["hbh", "1b1"], default="hbh", help="Update strategy: 'hbh' = half-by-half, '1b1' = one-by-one (rolling)")
     update_parser.set_defaults(func=app_update)
     

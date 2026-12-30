@@ -94,7 +94,7 @@ This command uses the template to spin up `hello-world` with 10 backend instance
 | start     | Start an already created application                                                                         |                                                                     |
 | stop      | Stop the currently running application                                                                       |                                                                     |
 | scale     | Scale up or down the running application                                                                     | -r / --replicas Example: `amproxy scale --replicas=20`              |
-| update    | Update containers with the newest image, done half-by-half                                                   | -fo / --force, -st / --strategy Example: `amproxy update -fo -st 1b1`|
+| update    | Update containers with the newest image. Skipped only if all containers already run it (use `-fo` to recreate anyway) | -fo / --force, -st / --strategy Example: `amproxy update -fo -st 1b1`|
 | delete    | Delete an application and all its running containers                                                         |                                                                     |
 | reset     | Reset application database (containers must be deleted manually)                                             |                                                                     |
 | ps        | Show running instances of backend services                                                                   |                                                                     |
